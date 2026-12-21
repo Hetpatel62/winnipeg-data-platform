@@ -1,0 +1,13 @@
+source_system,source_object,source_column,target_layer,target_table,target_column,transformation_rule
+azure_sql,dbo.orders,order_id,silver,orders,order_id,none; PK
+azure_sql,dbo.orders,order_total,silver,orders,order_total,DQ: between 0 and 100000
+azure_sql,dbo.orders,is_deleted,silver,orders,(row removed),MERGE delete when true
+azure_sql,dbo.orders,modified_at,silver,orders,modified_at,watermark column; stale rows ignored
+azure_sql,dbo.customers,email,gold,dim_customer,email_hash,sha256(salt+lower(email)); raw dropped
+azure_sql,dbo.customers,city+segment+customer_name,gold,dim_customer,row_hash,md5 concat; change triggers SCD2 version
+azure_sql,dbo.orders,order_id,gold,fact_orders,order_id,none
+azure_sql,dbo.orders,customer_id,gold,fact_orders,customer_sk,lookup to current dim_customer
+open_data,311 API,date_created,silver,requests_311,request_date,to_date(to_timestamp)
+open_data,311 API,(count),gold,fact_311_daily,request_count,count by request_date
+env_canada,weather CSV,Max Temp (°C),silver,weather_daily,max_temp_c,cast double; DQ -60..50
+env_canada,weather CSV,Date/Time,gold,fact_311_daily,request_date,join key to 311 by date

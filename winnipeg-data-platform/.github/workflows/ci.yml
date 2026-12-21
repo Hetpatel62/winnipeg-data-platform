@@ -1,0 +1,36 @@
+name: ci-cd
+on:
+  pull_request:
+  push: { branches: [main] }
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r requirements.txt
+      - run: ruff check src tests
+      - run: pytest -q          # unit + end-to-end pipeline tests on local Spark
+  # Databricks deployment: enable by setting repo variable DATABRICKS_DEPLOY=true and the two secrets below.
+  deploy-test:
+    needs: lint-test
+    if: github.ref == 'refs/heads/main' && vars.DATABRICKS_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t test && databricks bundle deploy -t test
+        env: { DATABRICKS_HOST: "${{ secrets.DATABRICKS_HOST }}", DATABRICKS_TOKEN: "${{ secrets.DATABRICKS_TOKEN }}" }
+  deploy-prod:
+    needs: deploy-test
+    runs-on: ubuntu-latest
+    environment: prod        # add required reviewers to this environment = manual approval gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle deploy -t prod
+        env: { DATABRICKS_HOST: "${{ secrets.DATABRICKS_HOST }}", DATABRICKS_TOKEN: "${{ secrets.DATABRICKS_TOKEN }}" }

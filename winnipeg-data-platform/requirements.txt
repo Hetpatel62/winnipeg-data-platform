@@ -1,0 +1,4 @@
+pyspark==3.5.1
+requests>=2.31
+pytest>=8.0
+ruff>=0.4

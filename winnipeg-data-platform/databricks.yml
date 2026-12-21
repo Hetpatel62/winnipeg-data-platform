@@ -1,0 +1,47 @@
+# Optional cloud deployment. The same code runs locally (see README); on Databricks it switches to
+# Unity Catalog + Delta (MERGE) automatically. NOT exercised in the local test suite.
+bundle:
+  name: winnipeg-data-platform
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace: { host: https://<your-workspace>.cloud.databricks.com }
+  test:
+    workspace: { host: https://<your-workspace>.cloud.databricks.com }
+  prod:
+    mode: production
+    workspace: { host: https://<your-workspace>.cloud.databricks.com }
+
+resources:
+  jobs:
+    daily_pipeline:
+      name: winnipeg-daily-pipeline-${bundle.target}
+      schedule: { quartz_cron_expression: "0 0 6 * * ?", timezone_id: America/Winnipeg }
+      email_notifications: { on_failure: ["you@example.com"] }
+      environments:
+        - environment_key: default
+          spec: { client: "1", dependencies: [requests] }
+      tasks:
+        - task_key: bronze
+          environment_key: default
+          spark_python_task: { python_file: src/pipeline/bronze.py, parameters: ["{{job.run_id}}"] }
+        - task_key: silver
+          depends_on: [{ task_key: bronze }]
+          environment_key: default
+          spark_python_task: { python_file: src/pipeline/silver.py, parameters: ["{{job.run_id}}"] }
+        - task_key: gold
+          depends_on: [{ task_key: silver }]
+          environment_key: default
+          spark_python_task: { python_file: src/pipeline/gold.py, parameters: ["{{job.run_id}}"] }
+        - task_key: governance
+          depends_on: [{ task_key: gold }]
+          environment_key: default
+          spark_python_task: { python_file: src/governance.py, parameters: ["{{job.run_id}}"] }
+    weekly_purge:
+      name: winnipeg-retention-purge-${bundle.target}
+      schedule: { quartz_cron_expression: "0 0 3 ? * SUN", timezone_id: America/Winnipeg }
+      tasks:
+        - task_key: purge
+          spark_python_task: { python_file: src/pipeline/purge.py, parameters: ["{{job.run_id}}"] }
